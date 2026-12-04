@@ -9,7 +9,7 @@
         android:id="@+id/etKey"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:hint="vless://..."
+        android:hint="vmess://..."
         android:inputType="textMultiLine|textNoSuggestions"
         android:minLines="3"
         android:gravity="top" />

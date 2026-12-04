@@ -1,4 +1,4 @@
-package com.example.vlessclient;
+package com.example.vmessclient;
 
 import android.Manifest;
 import android.content.Intent;
@@ -18,9 +18,6 @@ import androidx.core.content.ContextCompat;
 
 public class MainActivity extends AppCompatActivity {
 
-    private static final String PREFS = "vpn_prefs";
-    private static final String KEY_LINK = "link";
-
     private EditText etKey;
     private Button btnConnect;
     private TextView tvStatus;
@@ -28,7 +25,7 @@ public class MainActivity extends AppCompatActivity {
 
     private final ActivityResultLauncher<Intent> vpnPermission =
             registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), r -> {
-                if (r.getResultCode() == RESULT_OK) startService();
+                if (r.getResultCode() == RESULT_OK) startVpn();
                 else tvStatus.setText("Разрешение VPN не выдано");
             });
 
@@ -43,52 +40,47 @@ public class MainActivity extends AppCompatActivity {
         etKey = findViewById(R.id.etKey);
         btnConnect = findViewById(R.id.btnConnect);
         tvStatus = findViewById(R.id.tvStatus);
-        prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        prefs = getSharedPreferences("vpn_prefs", MODE_PRIVATE);
+        etKey.setText(prefs.getString("link", ""));
 
-        etKey.setText(prefs.getString(KEY_LINK, ""));
-
-        if (Build.VERSION.SDK_INT >= 33 &&
-                ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this,
+                Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS);
         }
 
         btnConnect.setOnClickListener(v -> onButtonClick());
-
-        VpnState.status.observe(this, this::renderStatus);
-        VpnState.message.observe(this, msg -> {
-            if (msg != null && !msg.isEmpty()) tvStatus.append("\n" + msg);
+        MyVpnService.status.observe(this, this::render);
+        MyVpnService.message.observe(this, m -> {
+            if (m != null && !m.isEmpty()) tvStatus.append("\n" + m);
         });
     }
 
     private void onButtonClick() {
-        VpnState.Status s = VpnState.status.getValue();
-        if (s == VpnState.Status.CONNECTED || s == VpnState.Status.CONNECTING) {
+        MyVpnService.Status s = MyVpnService.status.getValue();
+        if (s == MyVpnService.Status.CONNECTED || s == MyVpnService.Status.CONNECTING) {
             startService(new Intent(this, MyVpnService.class).setAction(MyVpnService.ACTION_STOP));
             return;
         }
-
         String link = etKey.getText().toString().trim();
         try {
-            VlessParser.parse(link);
+            VmessLink.parse(link);
         } catch (IllegalArgumentException e) {
             tvStatus.setText("Ошибка ключа: " + e.getMessage());
             return;
         }
-        prefs.edit().putString(KEY_LINK, link).apply();
-
+        prefs.edit().putString("link", link).apply();
         Intent prepare = VpnService.prepare(this);
         if (prepare != null) vpnPermission.launch(prepare);
-        else startService();
+        else startVpn();
     }
 
-    private void startService() {
-        Intent i = new Intent(this, MyVpnService.class)
+    private void startVpn() {
+        ContextCompat.startForegroundService(this, new Intent(this, MyVpnService.class)
                 .setAction(MyVpnService.ACTION_START)
-                .putExtra(MyVpnService.EXTRA_LINK, etKey.getText().toString().trim());
-        ContextCompat.startForegroundService(this, i);
+                .putExtra(MyVpnService.EXTRA_LINK, etKey.getText().toString().trim()));
     }
 
-    private void renderStatus(VpnState.Status s) {
+    private void render(MyVpnService.Status s) {
         switch (s) {
             case CONNECTING:
                 tvStatus.setText("Подключение...");
@@ -99,7 +91,7 @@ public class MainActivity extends AppCompatActivity {
                 btnConnect.setText("Отключить");
                 break;
             case ERROR:
-                tvStatus.setText("Ошибка");
+                tvStatus.setText("Ошибка подключения");
                 btnConnect.setText("Подключить");
                 break;
             default:

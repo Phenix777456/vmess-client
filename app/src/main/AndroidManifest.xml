@@ -8,7 +8,7 @@
 
     <application
         android:allowBackup="false"
-        android:label="VLESS Client"
+        android:label="VMess Client"
         android:theme="@style/AppTheme">
 
         <activity

@@ -3,20 +3,29 @@ plugins {
 }
 
 android {
-    namespace 'com.example.vlessclient'
+    namespace 'com.example.vmessclient'
     compileSdk 34
 
     defaultConfig {
-        applicationId "com.example.vlessclient"
+        applicationId "com.example.vmessclient"
         minSdk 24
         targetSdk 34
         versionCode 1
         versionName "1.0"
+        ndk {
+            abiFilters 'arm64-v8a', 'armeabi-v7a'
+        }
     }
 
     buildTypes {
         release {
             minifyEnabled false
+        }
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging true
         }
     }
 
@@ -27,6 +36,7 @@ android {
 }
 
 dependencies {
+    implementation files('libs/libv2ray.aar')
     implementation 'androidx.appcompat:appcompat:1.6.1'
     implementation 'androidx.core:core:1.12.0'
     implementation 'androidx.lifecycle:lifecycle-livedata:2.7.0'
