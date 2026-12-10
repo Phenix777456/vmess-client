@@ -132,7 +132,7 @@ public class MyVpnService extends VpnService {
         PendingIntent stopPi = PendingIntent.getService(this, 0,
                 new Intent(this, MyVpnService.class).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE);
         Notification n = new NotificationCompat.Builder(this, CHANNEL_ID)
-                .setContentTitle("VMess Client")
+                .setContentTitle("Plague server")
                 .setContentText("VPN активен")
                 .setSmallIcon(android.R.drawable.ic_lock_lock)
                 .setOngoing(true)

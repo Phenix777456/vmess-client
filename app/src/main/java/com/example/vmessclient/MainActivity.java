@@ -56,7 +56,7 @@ public class MainActivity extends AppCompatActivity {
         }
 
         if (savedInstanceState == null) {
-            if (LinkStore.has(this)) showConnect();
+            if (ProfileStore.has(this)) showConnect();
             else showLink();
         } else {
             Fragment current = getSupportFragmentManager().findFragmentById(R.id.container);
@@ -93,13 +93,14 @@ public class MainActivity extends AppCompatActivity {
             startService(new Intent(this, MyVpnService.class).setAction(MyVpnService.ACTION_STOP));
             return;
         }
-        if (!LinkStore.has(this)) {
-            Toast.makeText(this, "Сначала добавьте ссылку", Toast.LENGTH_SHORT).show();
+        if (!ProfileStore.has(this)) {
+            Toast.makeText(this, "Сначала добавьте профиль", Toast.LENGTH_SHORT).show();
             showLink();
             return;
         }
+        Profile profile = ProfileStore.selected(this);
         try {
-            VmessLink.parse(LinkStore.get(this));
+            VmessLink.parse(profile.link);
         } catch (IllegalArgumentException e) {
             Toast.makeText(this, "Ошибка ссылки: " + e.getMessage(), Toast.LENGTH_LONG).show();
             showLink();
@@ -113,6 +114,6 @@ public class MainActivity extends AppCompatActivity {
     private void startVpn() {
         ContextCompat.startForegroundService(this, new Intent(this, MyVpnService.class)
                 .setAction(MyVpnService.ACTION_START)
-                .putExtra(MyVpnService.EXTRA_LINK, LinkStore.get(this)));
+                .putExtra(MyVpnService.EXTRA_LINK, ProfileStore.selected(this).link));
     }
 }
