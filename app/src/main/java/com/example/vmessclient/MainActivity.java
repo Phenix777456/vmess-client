@@ -2,31 +2,34 @@ package com.example.vmessclient;
 
 import android.Manifest;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.net.VpnService;
 import android.os.Build;
 import android.os.Bundle;
-import android.widget.Button;
-import android.widget.EditText;
+import android.view.View;
+import android.widget.ImageView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
+import androidx.fragment.app.Fragment;
 
 public class MainActivity extends AppCompatActivity {
 
-    private EditText etKey;
-    private Button btnConnect;
-    private TextView tvStatus;
-    private SharedPreferences prefs;
+    private static final String TAG_CONNECT = "connect";
+    private static final String TAG_LINK = "link";
+
+    private View navConnect, navLink;
+    private ImageView navConnectIcon, navLinkIcon;
+    private TextView navConnectText, navLinkText;
 
     private final ActivityResultLauncher<Intent> vpnPermission =
             registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), r -> {
                 if (r.getResultCode() == RESULT_OK) startVpn();
-                else tvStatus.setText("Разрешение VPN не выдано");
+                else Toast.makeText(this, "Разрешение VPN не выдано", Toast.LENGTH_SHORT).show();
             });
 
     private final ActivityResultLauncher<String> notifPermission =
@@ -37,38 +40,72 @@ public class MainActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
-        etKey = findViewById(R.id.etKey);
-        btnConnect = findViewById(R.id.btnConnect);
-        tvStatus = findViewById(R.id.tvStatus);
-        prefs = getSharedPreferences("vpn_prefs", MODE_PRIVATE);
-        etKey.setText(prefs.getString("link", ""));
+        navConnect = findViewById(R.id.navConnect);
+        navLink = findViewById(R.id.navLink);
+        navConnectIcon = findViewById(R.id.navConnectIcon);
+        navLinkIcon = findViewById(R.id.navLinkIcon);
+        navConnectText = findViewById(R.id.navConnectText);
+        navLinkText = findViewById(R.id.navLinkText);
+
+        navConnect.setOnClickListener(v -> showConnect());
+        navLink.setOnClickListener(v -> showLink());
 
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this,
                 Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS);
         }
 
-        btnConnect.setOnClickListener(v -> onButtonClick());
-        MyVpnService.status.observe(this, this::render);
-        MyVpnService.message.observe(this, m -> {
-            if (m != null && !m.isEmpty()) tvStatus.append("\n" + m);
-        });
+        if (savedInstanceState == null) {
+            if (ProfileStore.has(this)) showConnect();
+            else showLink();
+        } else {
+            Fragment current = getSupportFragmentManager().findFragmentById(R.id.container);
+            updateNav(current instanceof LinkFragment);
+        }
     }
 
-    private void onButtonClick() {
+    public void showConnect() {
+        getSupportFragmentManager().beginTransaction()
+                .replace(R.id.container, new ConnectFragment(), TAG_CONNECT)
+                .commit();
+        updateNav(false);
+    }
+
+    public void showLink() {
+        getSupportFragmentManager().beginTransaction()
+                .replace(R.id.container, new LinkFragment(), TAG_LINK)
+                .commit();
+        updateNav(true);
+    }
+
+    private void updateNav(boolean linkSelected) {
+        int active = ContextCompat.getColor(this, R.color.accent);
+        int idle = ContextCompat.getColor(this, R.color.text_secondary);
+        navConnectIcon.setColorFilter(linkSelected ? idle : active);
+        navConnectText.setTextColor(linkSelected ? idle : active);
+        navLinkIcon.setColorFilter(linkSelected ? active : idle);
+        navLinkText.setTextColor(linkSelected ? active : idle);
+    }
+
+    public void onPowerClick() {
         MyVpnService.Status s = MyVpnService.status.getValue();
         if (s == MyVpnService.Status.CONNECTED || s == MyVpnService.Status.CONNECTING) {
             startService(new Intent(this, MyVpnService.class).setAction(MyVpnService.ACTION_STOP));
             return;
         }
-        String link = etKey.getText().toString().trim();
-        try {
-            VmessLink.parse(link);
-        } catch (IllegalArgumentException e) {
-            tvStatus.setText("Ошибка ключа: " + e.getMessage());
+        if (!ProfileStore.has(this)) {
+            Toast.makeText(this, "Сначала добавьте профиль", Toast.LENGTH_SHORT).show();
+            showLink();
             return;
         }
-        prefs.edit().putString("link", link).apply();
+        Profile profile = ProfileStore.selected(this);
+        try {
+            VmessLink.parse(profile.link);
+        } catch (IllegalArgumentException e) {
+            Toast.makeText(this, "Ошибка ссылки: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            showLink();
+            return;
+        }
         Intent prepare = VpnService.prepare(this);
         if (prepare != null) vpnPermission.launch(prepare);
         else startVpn();
@@ -77,26 +114,6 @@ public class MainActivity extends AppCompatActivity {
     private void startVpn() {
         ContextCompat.startForegroundService(this, new Intent(this, MyVpnService.class)
                 .setAction(MyVpnService.ACTION_START)
-                .putExtra(MyVpnService.EXTRA_LINK, etKey.getText().toString().trim()));
-    }
-
-    private void render(MyVpnService.Status s) {
-        switch (s) {
-            case CONNECTING:
-                tvStatus.setText("Подключение...");
-                btnConnect.setText("Отмена");
-                break;
-            case CONNECTED:
-                tvStatus.setText("Подключено");
-                btnConnect.setText("Отключить");
-                break;
-            case ERROR:
-                tvStatus.setText("Ошибка подключения");
-                btnConnect.setText("Подключить");
-                break;
-            default:
-                tvStatus.setText("Отключено");
-                btnConnect.setText("Подключить");
-        }
+                .putExtra(MyVpnService.EXTRA_LINK, ProfileStore.selected(this).link));
     }
 }
